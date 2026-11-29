@@ -43,6 +43,7 @@ jobs:
         token: ${{ secrets.CODECOV_TOKEN }}
 
   benchmark-components:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -60,7 +61,7 @@ jobs:
     - name: Check out the benchmark baseline
       uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       with:
-        ref: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || github.sha }}
+        ref: ${{ github.event.pull_request.base.sha }}
         path: .bench-base
         persist-credentials: false
     - name: Install the benchmark harness and baseline
@@ -70,7 +71,6 @@ jobs:
         echo 'BENCH_HARNESS=.' >> "$GITHUB_ENV"
     - name: Install the latest published Koa release
       id: release
-      if: github.event_name == 'pull_request'
       continue-on-error: true
       run: |
         npm install --prefix .bench-release --save-exact --ignore-scripts --no-audit --no-fund koa@latest
@@ -105,7 +105,7 @@ jobs:
 
   benchmark:
     needs: benchmark-components
-    if: always()
+    if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read

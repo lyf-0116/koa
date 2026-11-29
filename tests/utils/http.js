@@ -105,6 +105,36 @@ async function runLoadGenerator (origin, input) {
   return result
 }
 
+function cpuMetrics ({ user: userUs, system: systemUs }, requests) {
+  const validRequests = Number.isSafeInteger(requests) && requests > 0
+  const validUser = Number.isFinite(userUs) && userUs >= 0
+  const validSystem = Number.isFinite(systemUs) && systemUs >= 0
+  assert.ok(validRequests, 'Expected a positive safe-integer request count')
+  assert.ok(validUser, 'Expected finite non-negative user CPU')
+  assert.ok(validSystem, 'Expected finite non-negative system CPU')
+  const cpuUsPerRequest = (userUs + systemUs) / requests
+  assert.ok(Number.isFinite(cpuUsPerRequest), 'Expected finite CPU per request')
+  const resources = { requests, userUs, systemUs, cpuUsPerRequest }
+  return resources
+}
+
+async function measureResources (server, request, maxRequestsPerPhase) {
+  let requests = 0
+  server.on('request', (_request, response) => {
+    response.once('finish', () => { requests++ })
+  })
+  const origin = 'http://127.0.0.1:' + server.address().port
+  const input = JSON.stringify(Object.assign({}, request, { maxRequestsPerPhase }))
+  const startUsage = process.cpuUsage()
+  const result = await runLoadGenerator(origin, input)
+  const usage = process.cpuUsage(startUsage)
+  const resources = cpuMetrics(usage, requests)
+  result.metrics.cpuUsPerRequest = resources.cpuUsPerRequest
+  const peakRssMiB = process.resourceUsage().maxRSS / 1024
+  const measurement = Object.assign(result, { resources, peakRssMiB })
+  return measurement
+}
+
 async function http (root, endpoint, parameters, maxRequestsPerPhase = parameters.maxRequestsPerPhase) {
   const Koa = require(path.join(root, 'lib/application.js'))
   const app = new Koa()
@@ -116,11 +146,7 @@ async function http (root, endpoint, parameters, maxRequestsPerPhase = parameter
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   try {
-    const origin = 'http://127.0.0.1:' + server.address().port
-    const input = JSON.stringify(Object.assign({}, request, { maxRequestsPerPhase }))
-    const result = await runLoadGenerator(origin, input)
-    const peakRssMiB = process.resourceUsage().maxRSS / 1024
-    const measurement = Object.assign(result, { peakRssMiB })
+    const measurement = await measureResources(server, request, maxRequestsPerPhase)
     return measurement
   } finally {
     await promisify(server.close).call(server)
@@ -147,3 +173,4 @@ if (require.main === module) {
 
 module.exports = http
 module.exports.settings = settings
+module.exports.cpuMetrics = cpuMetrics
