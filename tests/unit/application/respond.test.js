@@ -1124,6 +1124,38 @@ describe('app.respond', () => {
     })
   })
 
+  describe('when body is cleared before a new body is set', () => {
+    it('should respond 200 with the new body', async () => {
+      const app = new Koa()
+
+      app.use(async (ctx, next) => {
+        ctx.body = null
+        await next()
+      })
+
+      app.use(ctx => {
+        ctx.body = { hello: 'world' }
+      })
+
+      await request(app.callback())
+        .get('/')
+        .expect(200, { hello: 'world' })
+    })
+
+    it('should respond 200 when an empty status was set before the body', async () => {
+      const app = new Koa()
+
+      app.use(ctx => {
+        ctx.status = 204
+        ctx.body = { hello: 'world' }
+      })
+
+      await request(app.callback())
+        .get('/')
+        .expect(200, { hello: 'world' })
+    })
+  })
+
   describe('with explicit null body', () => {
     it('should preserve given status', async () => {
       const app = new Koa()

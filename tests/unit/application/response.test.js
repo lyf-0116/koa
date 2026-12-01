@@ -75,6 +75,22 @@ describe('app.response', () => {
       .expect(204)
   })
 
+  it('should reset ._explicitNullBody when a new body is set', async () => {
+    const app = new Koa()
+
+    app.use(ctx => {
+      ctx.body = null
+      assert.strictEqual(ctx.response._explicitNullBody, true)
+      ctx.body = 'hello'
+      assert.strictEqual(ctx.response._explicitNullBody, undefined)
+    })
+
+    return request(app.callback())
+      .get('/')
+      .expect(200)
+      .expect('hello')
+  })
+
   it('should add Content-Length when Transfer-Encoding is not defined', () => {
     app6.use((ctx, next) => {
       ctx.body = 'hello world'
